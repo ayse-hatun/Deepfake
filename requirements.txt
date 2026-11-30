@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+python-multipart
+torch
+torchvision
+timm
+grad-cam
+pillow
+numpy
+opencv-python-headless
+requests
+tqdm
+# facenet-pytorch is installed separately, see README.md
