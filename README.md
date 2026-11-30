@@ -1,97 +1,191 @@
-# Deepfake Detection API (FastAPI)
+<div align="center">
 
-Upload a face image or video and get back **Real / Fake**, the **confidence**, and **Grad-CAM++ heatmaps**.
+# Unmask — Deepfake Detection API
 
-> The heatmap shows regions that influenced the model. It is a visual explanation, **not proof** that media is fake.
+**FastAPI service and interactive web UI for detecting deepfakes in photos and videos using a Vision Transformer (ViT), MTCNN face detection, and Grad-CAM++ visual explanations.**
 
-## Features
-- **Photo analysis**: JPG, PNG, WEBP up to 5 MB.
-- **Video analysis**: MP4, WEBM, MOV, AVI up to 20 MB, sampling 20 evenly-spaced frames with Grad-CAM++ for key moments.
-- **Explainability**: Grad-CAM++ heatmaps and attention zones.
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
+![timm](https://img.shields.io/badge/ViT-timm-FF6F00?style=for-the-badge)
+![Explainability](https://img.shields.io/badge/Explainability-Grad--CAM%2B%2B-E53935?style=for-the-badge)
 
-## Folder structure
+<br />
 
+![Unmask Web UI Hero](docs/screenshots/hero-ui.png)
+
+</div>
+
+> [!NOTE]
+> The Grad-CAM++ heatmap highlights image regions that influenced the model's prediction. It is a **visual explanation**, not proof that media is fake.
+
+---
+
+## ✨ Features
+
+- **Photo Analysis** — Supports `JPG`, `PNG`, and `WEBP` uploads up to **5 MB** with automatic EXIF orientation handling.
+- **Video Analysis** — Supports `MP4`, `MOV`, `WEBM`, `AVI`, and `MKV` uploads up to **20 MB**. Samples **20 evenly spaced frames** across the clip, aggregates per-frame probabilities, and generates Grad-CAM++ explanations for the **3 key frames**.
+- **Automatic Face Cropping** — Uses **MTCNN** (`facenet-pytorch`) to locate the largest face and crop with configurable margin (falls back to the full frame if no face is detected, setting `face_found: false`).
+- **Grad-CAM++ Explainability** — Computes attention heatmaps from the last Vision Transformer block (`blocks[-1].norm1`) and returns the cropped input, raw heatmap, and blended overlay as base64 PNG data URLs.
+- **Interactive Web UI & OpenAPI Docs** — Built-in frontend at `/` and interactive Swagger documentation at `/docs`.
+
+---
+
+## 📸 Screenshots
+
+### Live Prediction & Confidence Breakdown
+![Prediction Result](docs/screenshots/prediction-result.png)
+
+### Grad-CAM++ Heatmap & Attention Explanation
+![Grad-CAM++ Explanation](docs/screenshots/gradcam-explain.png)
+
+---
+
+## ⚙️ How It Works
+
+```text
+Upload (Image / Video)
+   │
+   ├─► Image ─► EXIF transpose ─► RGB
+   └─► Video ─► Sample 20 evenly spaced frames (video_utils.py)
+                     │
+                     ▼
+             MTCNN Face Detection (largest face + 30% margin)
+                     │
+                     ▼
+        ViT Classifier (vit_small_patch16_224, 2 classes: Real / Fake)
+                     │
+                     ▼
+      Grad-CAM++ Heatmap + Overlay (last transformer block)
+                     │
+                     ▼
+         JSON Response (prediction, confidence, data URLs)
 ```
+
+---
+
+## 📁 Project Structure
+
+```text
 deepfake_api/
-├── main.py            # the API (endpoints, image & video upload checks)
-├── model_service.py   # loads the model, finds faces, runs Grad-CAM++
-├── video_utils.py     # samples evenly-spaced frames from video
-├── config.py          # all settings in one place
-├── requirements.txt
-├── static/index.html  # interactive web UI supporting photo & video
-└── models/            # put best_vit.pt here
+├── main.py                # FastAPI app, lifespan model loading, /health, /predict, /predict-video
+├── model_service.py       # DeepfakeDetector: ViT inference, MTCNN cropping, Grad-CAM++
+├── video_utils.py         # Evenly spaced video frame sampler (OpenCV + Pillow)
+├── config.py              # Model path, image size, normalization, upload & video limits
+├── requirements.txt       # Python dependencies
+├── models/
+│   └── .gitkeep           # Place best_vit.pt here (gitignored)
+├── static/
+│   ├── index.html         # Interactive "Unmask" web interface
+│   └── hero.jpg           # Landing page artwork
+└── docs/
+    └── screenshots/       # README screenshots
 ```
 
-## Setup
+---
 
-1. **Copy your trained model** into the `models/` folder as `best_vit.pt`.
-2. **Start the server:**
-   ```bash
-   py -3.14 -m uvicorn main:app --reload
-   ```
-3. Open:
-   - http://127.0.0.1:8000 for the web interface
-   - http://127.0.0.1:8000/docs for the Swagger API docs
+## 🚀 Quick Start
 
-## Endpoints
+### 1. Clone the repository
+```bash
+git clone https://github.com/ayse-hatun/Deepfake.git
+cd Deepfake
+```
 
-| Method | URL | What it does |
+### 2. Create a virtual environment & install dependencies
+```bash
+python -m venv venv
+# Windows
+venv\Scripts\activate
+# macOS / Linux
+source venv/bin/activate
+
+pip install -r requirements.txt
+pip install facenet-pytorch --no-deps
+```
+*(If `facenet-pytorch` complains about missing sub-dependencies on your platform, install it normally with `pip install facenet-pytorch`.)*
+
+### 3. Add the trained model weights
+Place your trained Vision Transformer weights at:
+```text
+models/best_vit.pt
+```
+Or point to a custom path via the `MODEL_PATH` environment variable:
+```bash
+# Windows PowerShell
+$env:MODEL_PATH="C:\path\to\best_vit.pt"
+
+# macOS / Linux
+export MODEL_PATH=/path/to/best_vit.pt
+```
+
+### 4. Start the server
+```bash
+uvicorn main:app --reload
+```
+
+Open in your browser:
+- **Web UI:** http://127.0.0.1:8000
+- **Swagger Docs:** http://127.0.0.1:8000/docs
+
+---
+
+## 🔌 API Reference
+
+| Method | Endpoint | Description |
 |---|---|---|
-| GET | `/` | Web page for trying the API |
-| GET | `/health` | Checks the server, model status, and upload limits |
-| POST | `/predict` | Upload an image (up to 5 MB) or video (up to 20 MB) |
-| POST | `/predict-video` | Dedicated video upload endpoint (up to 20 MB, 20 frames) |
+| `GET` | `/` | Interactive web interface |
+| `GET` | `/health` | Server status, loaded device (`cpu`/`cuda`), and upload limits |
+| `POST` | `/predict` | Analyze an image (≤ 5 MB) or video (≤ 20 MB) |
+| `POST` | `/predict-video` | Dedicated video endpoint (≤ 20 MB, 20 sampled frames) |
 
-### Example requests
+### Example Requests
 
-**Photo:**
+**Analyze an image:**
 ```bash
 curl -X POST http://127.0.0.1:8000/predict -F "file=@face.jpg"
 ```
 
-**Video:**
+**Analyze a video:**
 ```bash
-curl -X POST http://127.0.0.1:8000/predict -F "file=@clip.mp4"
+curl -X POST http://127.0.0.1:8000/predict-video -F "file=@clip.mp4"
 ```
 
-### Example response
+### Example Response
 
 ```json
 {
   "prediction": "Fake",
   "confidence": 91.2,
-  "probabilities": {"Real": 8.8, "Fake": 91.2},
+  "probabilities": {
+    "Real": 8.8,
+    "Fake": 91.2
+  },
   "face_found": true,
   "original_image": "data:image/png;base64,...",
   "heatmap_image": "data:image/png;base64,...",
   "overlay_image": "data:image/png;base64,...",
-  "disclaimer": "The heatmap shows regions that influenced the model's decision. ..."
+  "disclaimer": "The heatmap shows regions that influenced the model's decision. It is a visual explanation, NOT proof that media is fake.",
+  "is_video": false
 }
 ```
 
-The three images are *data URLs*, so you can put them straight into `<img src="...">`.
+> Video responses also include `frames_analyzed`, `fake_frames`, `real_frames`, and `key_frames` (top 3 frames with timestamps and individual Grad-CAM++ heatmaps).
 
-### Errors
+### Error Codes
 
-| Code | Meaning |
+| Status | Meaning |
 |---|---|
-| 400 | The file is not a valid image |
-| 413 | The file is bigger than 5 MB |
-| 415 | The file type is not JPG, PNG or WEBP |
-| 422 | No file was sent |
+| `400` | Invalid or unreadable image/video file |
+| `413` | File exceeds size limit (`5 MB` for images, `20 MB` for videos) |
+| `415` | Unsupported media format |
+| `422` | Missing `file` field in request |
 
-## How it works (in short)
+---
 
-1. The server loads the model **once** when it starts.
-2. `/predict` checks the upload, then opens it as an image.
-3. MTCNN finds the face and crops it (if no face is found, the whole image is used and `face_found` is `false`).
-4. The Vision Transformer predicts Real or Fake with a confidence.
-5. Grad-CAM++ builds the heatmap, and everything is returned as JSON.
+## 🛠️ Configuration & Notes
 
-## Good to know
-
-- It is **much faster on a GPU**, but works on CPU (expect a second or two per image).
-- Only one request uses the model at a time (a lock in `model_service.py`), because Grad-CAM++ and the model are shared.
-- Keep the settings in `config.py` (image size, normalization, face margin) the same as in the training notebook.
-- Change the model location with an environment variable: `MODEL_PATH=/path/to/best_vit.pt uvicorn main:app`.
-- `allow_origins=["*"]` in `main.py` is fine for learning. Restrict it before putting this online.
+- **Settings:** All model/preprocessing constants (`IMG_SIZE = 224`, `MEAN`, `STD`, `FACE_MARGIN = 0.3`, `VIDEO_FRAMES = 20`, `KEY_FRAMES = 3`) live in [`config.py`](config.py) and should match your training setup.
+- **Hardware:** Runs automatically on CUDA GPU when available, with CPU fallback.
+- **Concurrency:** Inference uses a `threading.Lock` in [`model_service.py`](model_service.py) because the ViT model and Grad-CAM++ hooks are shared.
+- **CORS:** `allow_origins=["*"]` is enabled in [`main.py`](main.py) for local development—restrict this before deploying publicly.
